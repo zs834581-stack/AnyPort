@@ -10,6 +10,29 @@ die(){  printf '\033[31m[x]\033[0m %s\n' "$*" >&2; exit 1; }
 ask(){  local p="$1" d="${2:-}" a; read -rp "$p${d:+ [$d]}: " a; echo "${a:-$d}"; }
 rand(){ head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24; }
 
+# ensure_report_deps installs what scripts/report_export.py needs for .docx/.pdf
+# report export (python-docx, WeasyPrint, its Pango/Cairo libs, and CJK fonts).
+ensure_report_deps(){
+  python3 -c 'import docx, weasyprint' >/dev/null 2>&1 && return 0
+  command -v python3 >/dev/null 2>&1 || die "python3 not detected: .docx/.pdf report export requires Python 3"
+  info "installing report export dependencies (python-docx, weasyprint, CJK fonts)..."
+  if command -v apt-get >/dev/null 2>&1; then
+    DEBIAN_FRONTEND=noninteractive apt-get update -qq \
+      && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+           libpango-1.0-0 libpangoft2-1.0-0 libcairo2 libgdk-pixbuf-2.0-0 \
+           libffi8 shared-mime-info fonts-noto-cjk \
+      || warn "apt package installation failed; WeasyPrint may not render PDFs"
+  else
+    warn "apt-get not found: ensure Pango/Cairo and a CJK font are installed for WeasyPrint"
+  fi
+  python3 -m pip install --quiet --break-system-packages -r requirements-report.txt \
+    || python3 -m pip install --quiet -r requirements-report.txt \
+    || die "could not install report dependencies from requirements-report.txt"
+  python3 -c 'import docx, weasyprint' \
+    || die "report dependencies unavailable after installation"
+  ok "report export dependencies ready (.docx / .pdf)"
+}
+
 # ── Build identity: keep .env and the binary in step with the checkout ─────────
 BUILD_VERSION="dev"
 BUILD_REVISION=""
@@ -445,6 +468,7 @@ JSON
   # go environment check
   command -v go >/dev/null 2>&1 || die "Go not detected; please install Go (>=1.26) first: https://go.dev/dl/"
   ok "Go: $(go version)"
+  ensure_report_deps
   stamp_version
   LDFLAGS="-X main.version=${BUILD_VERSION}"
   [ -n "${BUILD_REVISION}" ] && LDFLAGS="${LDFLAGS} -X main.revision=${BUILD_REVISION}"
@@ -462,8 +486,17 @@ JSON
   fi
   ok "build complete → ./artex"
 
-  info "starting... (Ctrl-C to exit)"
-  ./artex
+  echo "Task execution mode:"
+  echo "  1) Local execution (no Docker/runner required, ARTEX_SANDBOX=off)"
+  echo "  2) Strict sandbox (requires artex-runner / Docker)"
+  case "$(ask 'Choose' 1)" in
+    1)
+      ok "starting in local execution mode (Ctrl-C to exit)..."
+      exec sh ./start-local.sh ;;
+    *)
+      info "starting... (Ctrl-C to exit)"
+      ./artex ;;
+  esac
 }
 
 echo "=============================="

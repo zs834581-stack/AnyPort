@@ -179,6 +179,16 @@ COPY requirements-system.lock /tmp/requirements-system.lock
 RUN pip install --no-cache-dir --break-system-packages --require-hashes -r /tmp/requirements-system.lock \
     && rm -f /tmp/requirements-system.lock \
     && python -c 'import requests, bs4, lxml, urllib3, yaml, jinja2, colorama, tqdm'
+# .docx / .pdf penetration-test report export (scripts/report_export.py):
+# WeasyPrint needs Pango/Cairo shared libraries and a CJK font for Chinese reports.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libpango-1.0-0 libpangoft2-1.0-0 libcairo2 libgdk-pixbuf-2.0-0 \
+      libffi8 shared-mime-info fonts-noto-cjk \
+    && rm -rf /var/lib/apt/lists/*
+COPY requirements-report.txt /tmp/requirements-report.txt
+RUN pip install --no-cache-dir --break-system-packages -r /tmp/requirements-report.txt \
+    && rm -f /tmp/requirements-report.txt \
+    && python -c 'import docx, weasyprint'
 # Node 22 from the official nodejs.org tarball: bookworm's apt nodejs is 18,
 # Playwright requires >=20, and 20 is end-of-life. 22 matches the CI and release
 # workflows. Verified against a digest pinned here rather than against the fetched
@@ -365,6 +375,8 @@ RUN chmod 0711 /app \
 # when the container runs without docker-compose.yml's no-new-privileges.
 RUN find / -xdev -perm /6000 -type f -exec chmod a-s {} +
 COPY skills/ /app/skills/
+# Report exporter invoked by report/export.go relative to the binary directory.
+COPY scripts/report_export.py /app/scripts/report_export.py
 # Declared last: an ARG is part of the cache key of every RUN after it, and the
 # revision changes on each commit, so declaring it earlier rebuilt the whole stage.
 ARG ARTEX_VERSION=dev

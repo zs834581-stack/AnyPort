@@ -22,7 +22,7 @@ AnyPort 需要自行部署。官方支持的部署方式是使用 Docker Compose
 ## 方式一：一键安装脚本（推荐）
 
 ```bash
-git clone https://github.com/BaaRai/AnyPort.git
+git clone https://github.com/zs834581-stack/AnyPort.git
 cd AnyPort
 ./install.sh
 ```
@@ -38,7 +38,7 @@ docker compose logs artex | grep "Setup token"
 ## 方式二：手动使用 Docker Compose
 
 ```bash
-git clone https://github.com/BaaRai/AnyPort.git
+git clone https://github.com/zs834581-stack/AnyPort.git
 cd AnyPort
 [ -f .env ] || cp .env.example .env   # 设置 POSTGRES_PASSWORD，也可以设置 LLM 密钥
 # 还要设置 ARTEX_RUNNER_TOKEN，留空会导致 Compose 拒绝启动
@@ -114,6 +114,15 @@ docker compose up -d artex
 - 从源码构建可执行文件见同一节中的方式四。
 - GHCR 从 `0.7.1` 开始提供可匿名拉取的预构建镜像，详见[使用预构建镜像部署 Compose 服务](README.zh-CN.md#使用预构建镜像部署-compose-服务)。
 - Kubernetes 可使用 [`deploy/helm/artex`](deploy/helm/artex/README.md) 中的 Helm Chart 部署面板、PostgreSQL 和采用 Kubernetes 后端的沙箱运行器。每个任务在独立的 Pod 中运行，无须挂载容器运行时套接字。需要 Kubernetes 1.31 或更高版本、支持并执行 NetworkPolicy 的 CNI，以及 0.7.2 或更高版本的镜像。
+
+### 无 Docker 时的本地任务执行与报告导出
+
+`./install.sh` 选项 2（本地构建）会自动安装 `.docx/.pdf` 报告导出所需的依赖（`requirements-report.txt`、Pango/Cairo 系统库与中文字体），并在构建完成后询问任务执行模式：
+
+- **1) Local execution**：通过 `./start-local.sh` 以 `ARTEX_SANDBOX=off` 启动，agent 命令直接在本机以 UID 10001 执行，无需 Docker 或 `artex-runner`；代价是无逐任务容器隔离与出口管控。
+- **2) Strict sandbox**：直接启动 `./artex`，需要已部署的 `artex-runner` 才能执行任务。
+
+使用 Docker Compose 部署时，镜像已包含报告导出依赖及 `scripts/report_export.py`。
 
 ## 故障排查
 
